@@ -158,7 +158,7 @@ Each backend has a tier and a format; see [Backend Tiers and Formats](../api/lem
 | Option | CLI flag | Type | Default | Description |
 |--------|----------|------|---------|-------------|
 | `loom_backend` | `--loom` | BACKEND | "" | Loom backend to use |
-| `loom_args` | `--loom-args` | ARGS | "" | Custom arguments to pass to loom-serve |
+| `loom_args` | `--loom-args` | ARGS | "" | Custom arguments to pass to loom-serve. --device=N selects AMDGPU ordinal N and keeps the bundle query. |
 | `parallel_requests` | `--parallel-requests` | SIZE | 0 | Chat requests that run at the same time in total, on an elastic KV pool (1-8; 0 = the card's setting); reload required |
 
 #### `moonshine` — Moonshine
