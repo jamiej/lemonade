@@ -148,7 +148,7 @@ Each backend has a tier and a format; see [Backend Tiers and Formats](../api/lem
 
 | Option | CLI flag | Type | Default | Description |
 |--------|----------|------|---------|-------------|
-| `loom_args` | `--loom-args` | ARGS | "" | Custom arguments to pass to loom-serve |
+| `loom_args` | `--loom-args` | ARGS | "" | Custom arguments to pass to loom-serve. --device=N selects AMDGPU ordinal N and keeps the bundle query. |
 
 #### `moonshine` — Moonshine
 

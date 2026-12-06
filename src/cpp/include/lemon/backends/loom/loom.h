@@ -36,7 +36,7 @@ inline const BackendDescriptor descriptor = {
     /*dynamic_models*/  false,
     /*options*/ {
         {"loom_args", "--loom-args", "", "ARGS",
-         "Custom arguments to pass to loom-serve", "Loom Options"},
+         "Custom arguments to pass to loom-serve. --device=N selects AMDGPU ordinal N and keeps the bundle query.", "Loom Options"},
     },
     /*support*/ {
         // gfx120X because Windows names the R9700 and RX 9070 by family only; load() turns

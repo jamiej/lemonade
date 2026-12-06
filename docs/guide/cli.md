@@ -393,7 +393,7 @@ The following options are available depending on the recipe being used:
 
 | Option | Description | Default |
 |--------|-------------|---------|
-| `--loom-args ARGS` | Custom arguments to pass to loom-serve | `""` |
+| `--loom-args ARGS` | Custom arguments to pass to loom-serve. --device=N selects AMDGPU ordinal N and keeps the bundle query. | `""` |
 
 #### Whisper.cpp (`whispercpp` recipe)
 

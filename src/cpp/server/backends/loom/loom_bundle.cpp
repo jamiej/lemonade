@@ -153,6 +153,73 @@ PresetLimits execution_limits(const json& preset) {
     return limits;
 }
 
+// Pull at most one --device out of Backend args. loom-serve collects every
+// --device into a list and rejects a count other than one, so the override
+// replaces the generated flag instead of following it.
+std::string take_device_override(std::vector<std::string>& tokens) {
+    std::string value;
+    int seen = 0;
+    std::vector<std::string> kept;
+    for (std::size_t i = 0; i < tokens.size(); ++i) {
+        const std::string& token = tokens[i];
+        if (token == "--device") {
+            if (i + 1 >= tokens.size() || tokens[i + 1].empty() || tokens[i + 1][0] == '-') {
+                throw std::invalid_argument("Loom --device needs an ordinal or a device URI");
+            }
+            value = tokens[++i];
+            ++seen;
+            continue;
+        }
+        if (starts_with(token, "--device=")) {
+            value = token.substr(std::strlen("--device="));
+            if (value.empty()) {
+                throw std::invalid_argument("Loom --device needs an ordinal or a device URI");
+            }
+            ++seen;
+            continue;
+        }
+        kept.push_back(token);
+    }
+    if (seen > 1) throw std::invalid_argument("Loom accepts one --device");
+    tokens.swap(kept);
+    return value;
+}
+
+bool device_uri_allowed(const std::string& uri) {
+    const auto scheme_end = uri.find("://");
+    if (scheme_end == std::string::npos || scheme_end == 0) return false;
+    if (!std::islower(static_cast<unsigned char>(uri[0]))) return false;
+    for (std::size_t i = 0; i < scheme_end; ++i) {
+        const unsigned char c = static_cast<unsigned char>(uri[i]);
+        if (!std::islower(c) && !std::isdigit(c)) return false;
+    }
+    const auto query = uri.find('?', scheme_end + 3);
+    const auto path_end = query == std::string::npos ? uri.size() : query;
+    auto allowed = [](unsigned char c, bool in_query) {
+        return std::isalnum(c) || c == '_' ||
+               (in_query ? (c == '=' || c == '&') : (c == '.' || c == ':' || c == '-' || c == '/'));
+    };
+    for (std::size_t i = scheme_end + 3; i < uri.size(); ++i) {
+        if (i == path_end) continue;
+        if (!allowed(static_cast<unsigned char>(uri[i]), i > path_end)) return false;
+    }
+    return uri.find("..") == std::string::npos;
+}
+
+std::string device_flag(const std::string& override_value, const std::string& device_query) {
+    std::string uri = "amdgpu://";
+    if (!override_value.empty()) {
+        const bool ordinal = std::all_of(override_value.begin(), override_value.end(),
+                                          [](unsigned char c) { return std::isdigit(c); });
+        uri = ordinal ? "amdgpu://" + override_value : override_value;
+        if (!device_uri_allowed(uri)) {
+            throw std::invalid_argument("Loom --device must be an ordinal or a scheme://path URI");
+        }
+    }
+    if (uri.find('?') == std::string::npos && !device_query.empty()) uri += "?" + device_query;
+    return "--device=" + uri;
+}
+
 }  // namespace
 
 SdkRelease sdk_release(const json& config, const json& info) {
@@ -402,23 +469,25 @@ std::vector<std::string> build_server_argv(const std::string& model_dir, int por
                                            const std::vector<std::string>& serve_args,
                                            const std::string& custom_args,
                                            const std::string& device_query) {
-    std::vector<std::string> argv = {
-        "--model=" + model_dir + "/" + kCardFile,
-        "--listen=127.0.0.1:" + std::to_string(port),
-        "--device=amdgpu://" + (device_query.empty() ? "" : "?" + device_query),
-    };
-    if (!preset.empty()) argv.push_back("--preset=" + preset);
-    argv.insert(argv.end(), serve_args.begin(), serve_args.end());
-
+    std::vector<std::string> custom;
     if (!custom_args.empty()) {
         const std::string error =
             utils::validate_custom_args(custom_args, reserved_custom_arg_flags());
         if (!error.empty()) {
             throw std::invalid_argument("Invalid custom loom-serve arguments:\n" + error);
         }
-        const auto parsed = utils::parse_custom_args(custom_args);
-        argv.insert(argv.end(), parsed.begin(), parsed.end());
+        custom = utils::parse_custom_args(custom_args);
     }
+    const std::string override_device = take_device_override(custom);
+
+    std::vector<std::string> argv = {
+        "--model=" + model_dir + "/" + kCardFile,
+        "--listen=127.0.0.1:" + std::to_string(port),
+        device_flag(override_device, device_query),
+    };
+    if (!preset.empty()) argv.push_back("--preset=" + preset);
+    argv.insert(argv.end(), serve_args.begin(), serve_args.end());
+    argv.insert(argv.end(), custom.begin(), custom.end());
     return argv;
 }
 

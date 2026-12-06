@@ -181,15 +181,37 @@ void check_launch_contract() {
           loom::build_server_argv("/run", 1, "", {"--pool_backing=fixed", loom::kPreloadFlag}, "") ==
               std::vector<std::string>({"--model=/run/model.json", "--listen=127.0.0.1:1", device,
                                         "--pool_backing=fixed", "--parameter_mode=preload"}));
-    check("A custom device and memory size follow the defaults, so they win",
-          loom::build_server_argv("/run", 1, "", {}, "--device=amdgpu://1 --memory_bytes=16gib", "completion_spin_ns=123") ==
-              std::vector<std::string>({"--model=/run/model.json", "--listen=127.0.0.1:1", device + "?completion_spin_ns=123",
-                                        "--device=amdgpu://1", "--memory_bytes=16gib"}));
+    check("An ordinal replaces the default device and keeps the bundle query",
+          loom::build_server_argv("/run", 1, "", {}, "--device=1 --memory_bytes=16gib",
+                                  "completion_spin_ns=123") ==
+              std::vector<std::string>({"--model=/run/model.json", "--listen=127.0.0.1:1",
+                                        "--device=amdgpu://1?completion_spin_ns=123",
+                                        "--memory_bytes=16gib"}));
+    check("A spaced ordinal is the same override",
+          loom::build_server_argv("/run", 1, "", {}, "--device 0", "") ==
+              std::vector<std::string>({"--model=/run/model.json", "--listen=127.0.0.1:1",
+                                        "--device=amdgpu://0"}));
+    check("A device URI without a query keeps the bundle query",
+          loom::build_server_argv("/run", 1, "", {}, "--device=rdna://1", "completion_spin_ns=123") ==
+              std::vector<std::string>({"--model=/run/model.json", "--listen=127.0.0.1:1",
+                                        "--device=rdna://1?completion_spin_ns=123"}));
+    check("A device URI with a query is copied as written",
+          loom::build_server_argv("/run", 1, "", {}, "--device=amdgpu://2?queue_count=1",
+                                  "completion_spin_ns=123") ==
+              std::vector<std::string>({"--model=/run/model.json", "--listen=127.0.0.1:1",
+                                        "--device=amdgpu://2?queue_count=1"}));
 
     for (const std::string custom : {"--listen=0.0.0.0:80", "--model=other.json",
                                      "--devices=d.json", "--preset=x",
                                      "--flagfile=f", "--listen 0.0.0.0:80"}) {
         check("Reserved custom argument is rejected: " + custom, throws_exception([&] {
+                  (void)loom::build_server_argv("/run", 1, "", {}, custom);
+              }));
+    }
+    for (const std::string custom : {"--device=1 --device=2", "--device=", "--device",
+                                     "--device=../x", "--device=AMDGPU://1",
+                                     "--device=2?queue_count=1"}) {
+        check("Device override is rejected: " + custom, throws_exception([&] {
                   (void)loom::build_server_argv("/run", 1, "", {}, custom);
               }));
     }
